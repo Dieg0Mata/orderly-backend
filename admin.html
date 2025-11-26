@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Admin - Gestión</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="nav">
+      <div class="brand">⚙️ Admin</div>
+      <div id="navLinks" style="display:flex; align-items:center;">
+      </div>
+    </nav>
+
+    <div class="card" style="margin-top:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+        <h3>Pedidos - Gestión</h3>
+        <button id="btnToggleView" class="btn btn-muted">👁️ Ocultar Completados</button>
+      </div>
+      <div id="ordersAdmin" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="card" style="margin-top: 30px; border: 1px solid #fca5a5; background-color: #fff1f2;">
+      <h3 style="color: #dc2626; margin-bottom: 15px;">⚠️ Zona de Peligro (Mantenimiento)</h3>
+
+      <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+
+        <div style="flex: 1; padding: 15px; background: white; border-radius: 8px; border: 1px solid #fecaca;">
+          <h4 style="margin-bottom: 10px; font-size: 14px;">Eliminar pedidos de un día específico</h4>
+          <div style="display: flex; gap: 10px;">
+            <input type="date" id="dateDeleteInput" style="border: 1px solid #ccc; padding: 8px; border-radius: 6px;">
+            <button onclick="deleteByDate()" class="btn" style="background: #ef4444; color: white;">Borrar
+              Fecha</button>
+          </div>
+        </div>
+
+        <div
+          style="flex: 1; padding: 15px; background: white; border-radius: 8px; border: 1px solid #fecaca; display: flex; align-items: center; justify-content: space-between;">
+          <div>
+            <h4 style="font-size: 14px; font-weight: bold;">Reseteo Total</h4>
+            <p class="small">Borra absolutamente todos los pedidos de la base de datos.</p>
+          </div>
+          <button onclick="deleteAllHistory()" class="btn"
+            style="background: #b91c1c; color: white; font-weight: bold;">BORRAR TODO</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. Librería de Socket.io (Vital para el tiempo real) -->
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="app.js"></script>
+  <script>
+    // --- SEGURIDAD ---
+    const role = localStorage.getItem('userRole');
+    if (role !== 'admin') {
+      alert("Acceso denegado.");
+      window.location.href = 'index.html';
+    }
+
+    const API_ORDERS = 'http://localhost:5000/api/orders';
+    const ordersAdmin = document.getElementById('ordersAdmin');
+    const btnToggleView = document.getElementById('btnToggleView');
+
+    let hideCompleted = false;
+    let currentOrders = [];
+
+    // --- CARGAR PEDIDOS ---
+    async function loadAdminOrders() {
+      try {
+        const res = await fetch(API_ORDERS);
+        const orders = await res.json();
+        currentOrders = orders;
+        renderAdminOrders(orders);
+      } catch (error) { console.error(error); }
+    }
+
+    // --- RENDERIZAR (AGRUPADO POR FECHA) ---
+    function renderAdminOrders(orders) {
+      ordersAdmin.innerHTML = '';
+      let displayOrders = orders;
+
+      if (hideCompleted) {
+        displayOrders = orders.filter(o => o.status !== 'listo' && o.status !== 'entregado');
+      }
+
+      displayOrders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+      if (!displayOrders.length) {
+        ordersAdmin.innerHTML = '<p class="small" style="color:#64748b;">No hay pedidos para mostrar.</p>';
+        return;
+      }
+
+      // Agrupación
+      const groups = {};
+      displayOrders.forEach(o => {
+        const dateKey = new Date(o.createdAt).toLocaleDateString('es-ES');
+        if (!groups[dateKey]) groups[dateKey] = [];
+        groups[dateKey].push(o);
+      });
+
+      Object.keys(groups).forEach(dateLabel => {
+        const dateHeader = document.createElement('div');
+        dateHeader.style.cssText = "background-color: #f1f5f9; color: #475569; padding: 10px; border-radius: 6px; font-weight: bold; font-size: 0.9rem; margin-top: 20px; margin-bottom: 10px; border-left: 4px solid #cbd5e1;";
+        const today = new Date().toLocaleDateString('es-ES');
+        dateHeader.textContent = (dateLabel === today) ? `📅 HOY (${dateLabel})` : `📅 ${dateLabel}`;
+        ordersAdmin.appendChild(dateHeader);
+
+        groups[dateLabel].forEach(o => {
+          const total = typeof o.total === 'number' ? o.total.toFixed(2) : '0.00';
+          const time = new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          let stateColor = '#64748b';
+          if (o.status === 'preparando') stateColor = '#2563eb';
+          if (o.status === 'listo') stateColor = '#16a34a';
+
+          const row = document.createElement('div');
+          row.className = 'list-row';
+          row.innerHTML = `
+                <div style="width: 120px;">
+                    <strong>${o.mesa}</strong>
+                    <div class="muted" style="font-size:12px">${time} <span style="color:#cbd5e1">|</span> ID:${o._id.slice(-4)}</div>
+                </div>
+                <div class="muted" style="flex:2; padding:0 15px;">
+                    ${o.items.map(it => `<div>${it.qty}x ${it.name} ${it.note ? `<span style="color:#dc2626; font-size:11px;">(${it.note})</span>` : ''}</div>`).join('')}
+                </div>
+                <div style="font-weight:bold; width:80px; text-align:right;">$${total}</div>
+                <div style="width:100px; text-align:center; color:${stateColor}; font-weight:700; font-size:11px; text-transform:uppercase;">${o.status}</div>
+                <div style="display:flex; gap:4px; margin-left: 10px;">
+                    <button class="small-btn" onclick="updateStatus('${o._id}','pendiente')">⏳</button>
+                    <button class="small-btn" onclick="updateStatus('${o._id}','preparando')">👨‍🍳</button>
+                    <button class="small-btn" onclick="updateStatus('${o._id}','listo')">✅</button>
+                    <button class="small-btn" onclick="deleteOrder('${o._id}')" style="color:#dc2626; border-color:#dc2626;">🗑️</button>
+                </div>
+              `;
+          ordersAdmin.appendChild(row);
+        });
+      });
+    }
+
+    // --- ACCIONES INDIVIDUALES ---
+    window.updateStatus = async (id, status) => {
+      await fetch(`${API_ORDERS}/${id}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('authToken')}` },
+        body: JSON.stringify({ status })
+      });
+      loadAdminOrders();
+    };
+
+    window.deleteOrder = async (id) => {
+      if (!confirm('¿Eliminar pedido individual permanentemente?')) return;
+      await fetch(`${API_ORDERS}/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('authToken')}` }
+      });
+      loadAdminOrders();
+    };
+
+    // --- NUEVAS FUNCIONES DE MANTENIMIENTO ---
+
+    // 1. BORRAR POR FECHA
+    window.deleteByDate = async () => {
+      const dateVal = document.getElementById('dateDeleteInput').value;
+      if (!dateVal) return alert("Selecciona una fecha primero.");
+
+      if (!confirm(`⚠️ ¿Estás seguro de borrar TODOS los pedidos del día ${dateVal}? Esta acción no se puede deshacer.`)) return;
+
+      try {
+        const res = await fetch(`${API_ORDERS}/history/date/${dateVal}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('authToken')}` }
+        });
+        const data = await res.json();
+        alert(data.message);
+        loadAdminOrders(); // Recargar tabla
+      } catch (error) {
+        alert("Error al eliminar.");
+      }
+    };
+
+    // 2. BORRAR TODO
+    window.deleteAllHistory = async () => {
+      if (!confirm("☢️ ¡ADVERTENCIA EXTREMA! ☢️\n\nEstás a punto de borrar TODO el historial de ventas y pedidos de la base de datos.\n\n¿Estás 100% seguro?")) return;
+
+      // Doble confirmación
+      const confirm2 = prompt("Escribe 'BORRAR' para confirmar:");
+      if (confirm2 !== "BORRAR") return alert("Cancelado.");
+
+      try {
+        const res = await fetch(`${API_ORDERS}/history/all`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('authToken')}` }
+        });
+        const data = await res.json();
+        alert(data.message);
+        loadAdminOrders(); // Recargar tabla
+      } catch (error) {
+        alert("Error al eliminar.");
+      }
+    };
+
+    // --- EVENTOS ---
+    btnToggleView.addEventListener('click', () => {
+      hideCompleted = !hideCompleted;
+      if (hideCompleted) {
+        btnToggleView.textContent = "Mostrar Todos";
+        btnToggleView.style.background = "#e2e8f0";
+      } else {
+        btnToggleView.textContent = "Ocultar Completados";
+        btnToggleView.style.background = "";
+      }
+      renderAdminOrders(currentOrders);
+    });
+
+    if (window.initSocket) {
+      initSocket(() => {
+        loadOrders();
+      });
+    }
+    loadAdminOrders();
+  </script>
+</body>
+
+</html>

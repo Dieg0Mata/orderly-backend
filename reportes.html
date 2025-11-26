@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Reportes</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="nav">
+      <div class="brand">📊 Reportes</div>
+      <div>
+        <a href="mesero.html">Mesero</a>
+        <a href="cocina.html">Cocina</a>
+        <a href="admin.html">Admin</a>
+
+        <button onclick="logout()" class="btn btn-muted"
+          style="margin-left: 15px; color: #dc2626; border: 1px solid #fca5a5;">
+          Salir
+        </button>
+      </div>
+    </nav>
+
+    <div class="card">
+
+      <div
+        style="background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
+        <h4 style="font-size: 14px; font-weight: bold; color: #475569; margin-bottom: 10px;">📅 Filtrar por Fecha</h4>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+
+          <div style="display: flex; flex-direction: column;">
+            <span style="font-size: 12px;">Desde:</span>
+            <input type="date" id="dateStart" style="border: 1px solid #cbd5e1; padding: 5px; border-radius: 4px;">
+          </div>
+
+          <div style="display: flex; flex-direction: column;">
+            <span style="font-size: 12px;">Hasta:</span>
+            <input type="date" id="dateEnd" style="border: 1px solid #cbd5e1; padding: 5px; border-radius: 4px;">
+          </div>
+
+          <button id="btnFilter" class="btn btn-primary" style="height: 38px; margin-top: 16px;">🔍 Filtrar</button>
+          <button id="btnShowAll" class="btn btn-muted" style="height: 38px; margin-top: 16px;">Ver Todo el
+            Historial</button>
+        </div>
+      </div>
+
+      <h3>Estadísticas <span id="statsLabel" style="font-size: 14px; font-weight: normal; color: #64748b;">(Mostrando:
+          Hoy)</span></h3>
+      <div id="statsArea" class="stats-grid" style="margin-top:12px;"></div>
+
+      <div style="margin-top:14px; display:flex; gap:8px;">
+        <button id="btnExport" class="btn" style="background: #16a34a; color: white;">Exportar a
+          CSV</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:12px;">
+      <h3>Pedidos (detalle filtrado)</h3>
+      <div id="ordersList" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- 1. Librería de Socket.io (Vital para el tiempo real) -->
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+  <script src="app.js"></script>
+  <script>
+    // --- 1. SEGURIDAD ---
+    const role = localStorage.getItem('userRole');
+    if (role !== 'admin') {
+      alert("Acceso denegado: Área restringida a Administradores.");
+      window.location.href = 'index.html';
+    }
+
+    // --- 2. CONFIGURACIÓN ---
+    const API_ORDERS = 'http://localhost:5000/api/orders';
+    const statsArea = document.getElementById('statsArea');
+    const ordersList = document.getElementById('ordersList');
+    const btnExport = document.getElementById('btnExport');
+
+    // Inputs de fecha
+    const dateStartInput = document.getElementById('dateStart');
+    const dateEndInput = document.getElementById('dateEnd');
+    const btnFilter = document.getElementById('btnFilter');
+    const btnShowAll = document.getElementById('btnShowAll');
+    const statsLabel = document.getElementById('statsLabel');
+
+    // Variables globales
+    let allOrders = [];      // Aquí guardamos TODO lo que viene de la DB
+    let filteredOrders = []; // Aquí guardamos lo que el usuario QUIERE ver (y exportar)
+
+    // --- 3. CARGAR DATOS ---
+    async function loadReports() {
+      try {
+        const res = await fetch(API_ORDERS, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('authToken')}` }
+        });
+        const orders = await res.json();
+
+        // Guardamos la copia maestra
+        allOrders = orders;
+
+        // Por defecto: Establecer filtros a HOY
+        setTodayAsDefault();
+
+        // Aplicar el filtro inicial (Hoy)
+        applyDateFilter();
+
+      } catch (error) {
+        console.error(error);
+        statsArea.innerHTML = '<p class="small" style="color:red">Error cargando datos.</p>';
+      }
+    }
+
+    // --- HELPER: Configurar Inputs a HOY ---
+    function setTodayAsDefault() {
+      const today = new Date().toISOString().split('T')[0]; // Formato YYYY-MM-DD
+      dateStartInput.value = today;
+      dateEndInput.value = today;
+    }
+
+    // --- 4. LÓGICA DE FILTRADO ---
+    function applyDateFilter() {
+      const startVal = dateStartInput.value;
+      const endVal = dateEndInput.value;
+
+      if (!startVal || !endVal) {
+        alert("Por favor selecciona ambas fechas.");
+        return;
+      }
+
+      // Convertimos inputs a objetos Date (Inicio del día y Fin del día)
+      // Agregamos T00:00:00 para asegurar zona horaria local
+      const startDate = new Date(startVal + "T00:00:00");
+      const endDate = new Date(endVal + "T23:59:59");
+
+      // Filtramos la lista maestra 'allOrders'
+      filteredOrders = allOrders.filter(order => {
+        const orderDate = new Date(order.createdAt);
+        return orderDate >= startDate && orderDate <= endDate;
+      });
+
+      // Actualizar etiqueta visual
+      statsLabel.textContent = `(Del ${startVal} al ${endVal})`;
+
+      // Renderizar con la lista FILTRADA
+      generateStats(filteredOrders);
+    }
+
+    // Botón "Ver Todo"
+    btnShowAll.addEventListener('click', () => {
+      filteredOrders = allOrders; // Restauramos la lista completa
+      dateStartInput.value = '';
+      dateEndInput.value = '';
+      statsLabel.textContent = "(Histórico Completo)";
+      generateStats(filteredOrders);
+    });
+
+    // Botón "Filtrar"
+    btnFilter.addEventListener('click', applyDateFilter);
+
+
+    // --- 5. RENDERIZAR ESTADÍSTICAS ---
+    function generateStats(orders) {
+      // Calcular métricas sobre la lista que recibimos (sea filtrada o total)
+      const totalVentas = orders.reduce((sum, o) => {
+        // Solo sumamos ventas si el pedido no está cancelado (opcional)
+        return sum + (o.total || 0);
+      }, 0);
+
+      const pedidosActivos = orders.filter(o => o.status === 'pendiente' || o.status === 'preparando').length;
+      const completados = orders.filter(o => o.status === 'listo' || o.status === 'entregado').length;
+
+      // Validar si hay datos
+      if (orders.length === 0) {
+        statsArea.innerHTML = '<div style="grid-column: 1/-1; text-align:center; color:#64748b; padding:20px;">No se encontraron ventas en este rango de fechas.</div>';
+        ordersList.innerHTML = '';
+        return;
+      }
+
+      statsArea.innerHTML = `
+        <div class="stat-card">
+            <div class="small">Ventas (Rango)</div>
+            <div style="font-weight:700; margin-top:8px; font-size:20px; color:#16a34a;">
+                $${totalVentas.toFixed(2)}
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="small">Activos</div>
+            <div style="font-weight:700; margin-top:8px; font-size:20px; color:#2563eb;">
+                ${pedidosActivos}
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="small">Completados</div>
+            <div style="font-weight:700; margin-top:8px; font-size:20px;">
+                ${completados}
+            </div>
+        </div>
+      `;
+
+      ordersList.innerHTML = orders.map(o => `
+            <div class="list-row">
+                <div>
+                    <strong>${o.mesa}</strong>
+                    <div class="muted">${new Date(o.createdAt).toLocaleDateString()} ${new Date(o.createdAt).toLocaleTimeString()}</div>
+                </div>
+                <div class="muted">
+                    ${o.items.length} items 
+                    ($${o.total.toFixed(2)})
+                </div>
+                <div style="font-size:12px; font-weight:bold; text-transform:uppercase;">
+                    ${o.status}
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // --- 6. EXPORTAR A CSV (Usa filteredOrders) ---
+    btnExport.addEventListener('click', () => {
+      if (filteredOrders.length === 0) {
+        return alert("No hay datos en la vista actual para exportar.");
+      }
+
+      const headers = ['ID,Mesa,Fecha,Hora,Estado,Total,Productos,Notas'];
+
+      const rows = filteredOrders.map(order => {
+        const fechaObj = new Date(order.createdAt);
+        const fecha = fechaObj.toLocaleDateString();
+        const hora = fechaObj.toLocaleTimeString();
+
+        const itemsString = order.items.map(i => {
+          return `${i.qty}x ${i.name}`;
+        }).join(' | ');
+
+        const notasString = order.items
+          .filter(i => i.note)
+          .map(i => `${i.name}: ${i.note}`)
+          .join(' | ');
+
+        return `${order._id},${order.mesa},${fecha},${hora},${order.status},${order.total},"${itemsString}","${notasString}"`;
+      });
+
+      const csvContent = headers.concat(rows).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+
+      // Nombre del archivo incluye el rango si existe
+      let filename = `reporte_ventas.csv`;
+      if (dateStartInput.value && dateEndInput.value) {
+        filename = `ventas_${dateStartInput.value}_al_${dateEndInput.value}.csv`;
+      }
+
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+
+    // Carga inicial
+    loadReports();
+  </script>
+</body>
+
+</html>

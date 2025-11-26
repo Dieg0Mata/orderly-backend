@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cocina - KDS</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <div class="container">
+    <nav class="nav">
+      <div class="brand">👨‍🍳 KDS - Cocina</div>
+      <div id="navLinks" style="display:flex; align-items:center;">
+      </div>
+    </nav>
+
+    <div class="card" style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3>Pedidos pendientes</h3>
+        <div style="display:flex; gap:8px;">
+          <button id="btnStartAll" class="btn btn-muted">Marcar todos preparando</button>
+          <button id="btnRemoveReady" class="btn btn-muted">Limpiar completados</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="kitchenArea" class="kitchen-grid container"></div>
+
+    <div style="margin-top:18px;" class="container card">
+      <h4>Historial reciente</h4>
+      <div id="historyList" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <audio id="newOrderSound"
+    src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_c0c3568e9f.mp3?filename=notification-3-13691.mp3"
+    preload="auto"></audio>
+
+  <!-- 1. Librería de Socket.io (Vital para el tiempo real) -->
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="app.js"></script>
+  <script>
+    // --- 1. SEGURIDAD ---
+    const role = localStorage.getItem('userRole');
+    if (!role || (role !== 'cocinero' && role !== 'admin')) {
+      alert("Acceso denegado: Solo cocina.");
+      window.location.href = 'index.html';
+    }
+
+    // --- 2. CONFIGURACIÓN ---
+    const API_ORDERS = 'http://localhost:5000/api/orders';
+    const kitchenArea = document.getElementById('kitchenArea');
+    const historyList = document.getElementById('historyList');
+    const newOrderSound = document.getElementById('newOrderSound');
+
+    const btnStartAll = document.getElementById('btnStartAll');
+    const btnRemoveReady = document.getElementById('btnRemoveReady');
+
+    let currentOrders = [];
+    let isHistoryHidden = false; // <--- NUEVA VARIABLE DE CONTROL
+
+    // --- 3. CARGAR PEDIDOS ---
+    async function loadOrders() {
+      try {
+        const response = await fetch(API_ORDERS);
+        const orders = await response.json();
+        currentOrders = orders;
+        renderKitchen(orders);
+      } catch (error) {
+        console.error('Error cargando pedidos:', error);
+      }
+    }
+
+    // --- 4. RENDERIZAR COCINA (ACTIVOS) ---
+    function renderKitchen(orders) {
+      const activeOrders = orders.filter(o => o.status === 'pendiente' || o.status === 'preparando');
+
+      kitchenArea.innerHTML = activeOrders.length ? '' : '<p class="small" style="color:#64748b;">No hay pedidos pendientes</p>';
+
+      activeOrders.forEach(o => {
+        const card = document.createElement('div');
+        card.className = 'kitchen-card';
+
+        let badgeClass = 'state-pend';
+        if (o.status === 'preparando') badgeClass = 'state-prep';
+
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+            <div>
+              <div style="font-weight:700;">${o.mesa}</div>
+              <div class="small" style="color:#64748b;">ID: ${o._id.slice(-4)}</div>
+            </div>
+            <div>
+              <div class="state-pill ${badgeClass}">${o.status.toUpperCase()}</div>
+            </div>
+          </div>
+          <ul style="color:#0f172a; margin-bottom:10px; font-size:14px;">
+            ${o.items.map(it => `
+                <li style="margin-bottom: 4px;">
+                    <strong>${it.qty}x</strong> ${it.name}
+                    ${it.note ? `<div style="background-color:#fee2e2; color:#dc2626; padding:2px 6px; border-radius:4px; font-size:12px; display:inline-block; margin-left:5px; font-weight:bold;">⚠️ ${it.note}</div>` : ''}
+                </li>
+            `).join('')}
+          </ul>
+          <div style="display:flex; gap:8px;">
+            ${o.status === 'pendiente' ? `<button class="btn btn-primary" onclick="changeStatus('${o._id}', 'preparando')">👨‍🍳 Cocinar</button>` : ''}
+            ${o.status === 'preparando' ? `<button class="btn btn-primary" style="background:#16a34a" onclick="changeStatus('${o._id}', 'listo')">✅ Listo</button>` : ''}
+          </div>
+        `;
+        kitchenArea.appendChild(card);
+      });
+
+      renderHistory(orders);
+    }
+
+    // --- 5. RENDERIZAR HISTORIAL (CON CONTROL DE VISIBILIDAD) ---
+    function renderHistory(orders) {
+      // SI ESTÁ OCULTO, NO DIBUJAMOS NADA AUNQUE EL SERVER MANDE DATOS
+      if (isHistoryHidden) {
+        historyList.innerHTML = '<p class="small" style="color:#64748b; font-style:italic;">Historial ocultado. (Recarga la página para verlo de nuevo)</p>';
+        return;
+      }
+
+      const completed = orders
+        .filter(o => o.status === 'listo' || o.status === 'entregado')
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+      historyList.innerHTML = '';
+
+      if (completed.length === 0) {
+        historyList.innerHTML = '<p class="small" style="color:#64748b;">Sin historial reciente</p>';
+        return;
+      }
+
+      const groups = {};
+      completed.forEach(o => {
+        const dateKey = new Date(o.createdAt).toLocaleDateString('es-ES');
+        if (!groups[dateKey]) groups[dateKey] = [];
+        groups[dateKey].push(o);
+      });
+
+      Object.keys(groups).forEach(dateLabel => {
+        const dateHeader = document.createElement('div');
+        dateHeader.style.cssText = "background-color: #e2e8f0; color: #475569; padding: 8px 12px; border-radius: 6px; font-weight: bold; font-size: 0.85rem; margin-top: 15px; margin-bottom: 8px;";
+        const today = new Date().toLocaleDateString('es-ES');
+        dateHeader.textContent = (dateLabel === today) ? `📅 HOY (${dateLabel})` : `📅 ${dateLabel}`;
+        historyList.appendChild(dateHeader);
+
+        groups[dateLabel].forEach(o => {
+          const div = document.createElement('div');
+          div.className = 'list-row';
+          const time = new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          div.innerHTML = `
+                  <div style="flex:1"><strong>${o.mesa}</strong><div class="muted">${time}</div></div>
+                  <div class="muted" style="flex:3; padding:0 10px; font-size:0.9em;">${o.items.map(i => `${i.qty} ${i.name}`).join(', ')}</div>
+                  <div class="state-pill state-ready" style="font-size:10px; padding:2px 6px;">LISTO</div>
+              `;
+          historyList.appendChild(div);
+        });
+      });
+    }
+
+    // --- 6. CAMBIAR ESTADO ---
+    window.changeStatus = async (id, newStatus) => {
+      try {
+        const res = await fetch(`${API_ORDERS}/${id}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus })
+        });
+        if (res.ok) loadOrders();
+      } catch (error) { console.error(error); }
+    };
+
+    // --- 7. BOTONES MASIVOS ---
+    btnStartAll.addEventListener('click', async () => {
+      const pendingOrders = currentOrders.filter(o => o.status === 'pendiente');
+      if (pendingOrders.length === 0) return alert("No hay pedidos pendientes.");
+      if (!confirm(`¿Iniciar ${pendingOrders.length} pedidos?`)) return;
+
+      const updates = pendingOrders.map(o =>
+        fetch(`${API_ORDERS}/${o._id}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'preparando' })
+        })
+      );
+      await Promise.all(updates);
+      loadOrders();
+    });
+
+    // LÓGICA CORREGIDA DEL BOTÓN LIMPIAR
+    btnRemoveReady.addEventListener('click', () => {
+      // Activamos la bandera para que el auto-refresco respete la decisión
+      isHistoryHidden = true;
+
+      // Forzamos un renderizado inmediato para limpiar la pantalla
+      renderHistory(currentOrders);
+    });
+
+    if (window.initSocket) {
+      initSocket(() => {
+        loadOrders();
+      });
+    }
+    loadOrders();
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Gestión de Productos</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <div class="container">
+        <!-- BARRA DE NAVEGACIÓN COMPARTIDA -->
+        <nav class="nav">
+            <div class="brand">🍔 Gestión de Menú</div>
+            <!-- El contenido se llena automáticamente desde app.js -->
+            <div id="navLinks" style="display:flex; align-items:center;"></div>
+        </nav>
+
+        <div class="card">
+            <h3 style="margin-bottom: 15px;">Agregar / Editar Platillo</h3>
+            <!-- Formulario -->
+            <div style="padding: 15px; background: #eff6ff; border-radius: 8px; border: 1px solid #dbeafe;">
+                <form id="productForm"
+                    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end;">
+                    <input type="hidden" id="prodId">
+
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Nombre</label>
+                        <input type="text" id="prodName" placeholder="Ej: Pizza" class="input-field"
+                            style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;" required>
+                    </div>
+
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Precio</label>
+                        <input type="number" id="prodPrice" placeholder="$" class="input-field"
+                            style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;" required>
+                    </div>
+
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Categoría</label>
+                        <select id="prodCat"
+                            style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                            <option value="comida">Comida</option>
+                            <option value="bebida">Bebida</option>
+                            <option value="postre">Postre</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" id="btnSave" class="btn btn-primary" style="height: 38px;">Guardar</button>
+                </form>
+                <button onclick="resetForm()" class="small-btn hidden" id="btnCancel"
+                    style="margin-top: 10px; background: #94a3b8; color: white;">Cancelar edición</button>
+            </div>
+        </div>
+
+        <div class="card" style="margin-top: 20px;">
+            <h3>Lista de Productos</h3>
+            <div id="productsGrid" class="menu-grid" style="margin-top: 15px;"></div>
+        </div>
+    </div>
+
+    <!-- 1. Librería de Socket.io -->
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+    <!-- 2. Tu lógica principal (app.js contiene apiFetch) -->
+    <script src="app.js"></script>
+
+    <script>
+        // Seguridad
+        const role = localStorage.getItem('userRole');
+        if (role !== 'admin') {
+            alert("Acceso denegado.");
+            window.location.href = 'index.html';
+        }
+
+        let editing = false;
+
+        // 1. Cargar Productos (Usando apiFetch)
+        async function loadProducts() {
+            // apiFetch maneja la URL base y el token automáticamente
+            const products = await apiFetch('/products');
+
+            if (!products) return; // Si falló la sesión, apiFetch ya redirigió
+
+            const html = products.map(p => `
+                <div class="product cat-${p.category}" style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h4>${p.name}</h4>
+                        <p class="price">$${p.price}</p>
+                        <span style="font-size: 10px; text-transform: uppercase; color: #64748b; letter-spacing: 1px;">${p.category}</span>
+                    </div>
+                    <div style="display: flex; gap: 5px;">
+                        <button onclick='editProduct(${JSON.stringify(p)})' class="small-btn" style="background: #fef9c3; color: #b45309; border: 1px solid #fde047;">✏️</button>
+                        <button onclick="deleteProduct('${p._id}')" class="small-btn" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca;">🗑️</button>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('productsGrid').innerHTML = html;
+        }
+
+        // 2. Guardar (Crear o Editar)
+        document.getElementById('productForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('prodId').value;
+            const name = document.getElementById('prodName').value;
+            const price = document.getElementById('prodPrice').value;
+            const category = document.getElementById('prodCat').value;
+
+            const method = editing ? 'PUT' : 'POST';
+            const endpoint = editing ? `/products/${id}` : '/products';
+
+            // Usamos apiFetch simplificado
+            const res = await apiFetch(endpoint, method, { name, price, category });
+
+            if (res) {
+                loadProducts();
+                resetForm();
+            } else {
+                alert('Error al guardar');
+            }
+        });
+
+        // 3. Editar (Llenar formulario)
+        window.editProduct = (p) => {
+            editing = true;
+            document.getElementById('prodId').value = p._id;
+            document.getElementById('prodName').value = p.name;
+            document.getElementById('prodPrice').value = p.price;
+            document.getElementById('prodCat').value = p.category;
+
+            const btnSave = document.getElementById('btnSave');
+            btnSave.textContent = "Actualizar";
+            btnSave.style.background = "#f97316"; // Naranja
+            document.getElementById('btnCancel').classList.remove('hidden');
+        };
+
+        // 4. Borrar
+        window.deleteProduct = async (id) => {
+            if (!confirm('¿Eliminar del menú?')) return;
+
+            const res = await apiFetch(`/products/${id}`, 'DELETE');
+            if (res) loadProducts();
+        };
+
+        window.resetForm = () => {
+            editing = false;
+            document.getElementById('productForm').reset();
+
+            const btnSave = document.getElementById('btnSave');
+            btnSave.textContent = "Guardar";
+            btnSave.style.background = "#0ea5a4"; // Volver a verde/azul original
+
+            document.getElementById('btnCancel').classList.add('hidden');
+            document.getElementById('prodId').value = '';
+        }
+
+        // Iniciar carga
+        loadProducts();
+    </script>
+</body>
+
+</html>

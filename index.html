@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orderly</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'coinito-blue': '#0A66FF',
+                        'google-red': '#DB4437',
+                        'facebook-blue': '#3b5998',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+
+    <div class="flex w-full max-w-6xl h-[80vh] bg-white rounded-xl shadow-2xl overflow-hidden">
+
+        <div class="w-1/2 p-16 flex flex-col justify-between overflow-y-auto">
+            <header>
+                <div class="flex items-center text-xl font-semibold mb-8">
+                    <div class="w-8 h-8 mr-2 bg-black rounded-full flex items-center justify-center text-white">O</div>
+                    <span>Orderly</span>
+                </div>
+            </header>
+
+            <div id="loginContainer" class="max-w-md mx-auto w-full">
+                <h1 class="text-4xl font-bold mb-3">Log in to your account.</h1>
+                <p class="text-gray-600 mb-8">Enter your email address and password to log in.</p>
+
+                <div id="loginError"
+                    class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4"></div>
+
+                <form id="loginForm">
+                    <div
+                        class="flex items-center border border-gray-300 rounded-lg mb-5 p-3 focus-within:border-coinito-blue">
+                        <i class="material-icons text-gray-500 mr-3">email</i>
+                        <input type="email" id="loginEmail" placeholder="Email Address" required
+                            class="flex-grow outline-none border-none text-base">
+                    </div>
+
+                    <div
+                        class="flex items-center border border-gray-300 rounded-lg mb-2 p-3 focus-within:border-coinito-blue">
+                        <i class="material-icons text-gray-500 mr-3">lock</i>
+                        <input type="password" id="loginPassword" placeholder="Password" required
+                            class="flex-grow outline-none border-none text-base">
+                        <i class="material-icons text-gray-500 cursor-pointer password-toggle">visibility_off</i>
+                    </div>
+
+                    <a href="#" class="text-coinito-blue hover:underline text-sm float-right mb-6">Forgot password?</a>
+
+                    <button type="submit"
+                        class="w-full py-3 bg-coinito-blue text-white rounded-lg font-semibold text-lg hover:bg-blue-700 transition duration-300">
+                        Login
+                    </button>
+                </form>
+
+                <div class="relative flex justify-center items-center my-6">
+                    <div class="absolute w-full border-t border-gray-300"></div>
+                    <span class="bg-white px-3 text-gray-500 text-sm z-10">or</span>
+                </div>
+
+                <p class="text-center text-gray-600 text-sm">
+                    Don't you have an account?
+                    <a href="#" id="showRegisterLink" class="text-coinito-blue font-semibold hover:underline">Sign
+                        Up</a>
+                </p>
+            </div>
+
+            <div id="registerContainer" class="max-w-md mx-auto w-full hidden">
+                <h1 class="text-4xl font-bold mb-3">Create Account.</h1>
+                <p class="text-gray-600 mb-8">Join Orderly to manage your restaurant.</p>
+
+                <div id="registerError"
+                    class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4"></div>
+
+                <form id="registerForm">
+                    <div
+                        class="flex items-center border border-gray-300 rounded-lg mb-4 p-3 focus-within:border-coinito-blue">
+                        <i class="material-icons text-gray-500 mr-3">person</i>
+                        <input type="text" id="registerName" placeholder="Full Name" required
+                            class="flex-grow outline-none border-none text-base">
+                    </div>
+
+                    <div
+                        class="flex items-center border border-gray-300 rounded-lg mb-4 p-3 focus-within:border-coinito-blue">
+                        <i class="material-icons text-gray-500 mr-3">email</i>
+                        <input type="email" id="registerEmail" placeholder="Email Address" required
+                            class="flex-grow outline-none border-none text-base">
+                    </div>
+
+                    <div
+                        class="flex items-center border border-gray-300 rounded-lg mb-4 p-3 focus-within:border-coinito-blue">
+                        <i class="material-icons text-gray-500 mr-3">lock</i>
+                        <input type="password" id="registerPassword" placeholder="Password" required
+                            class="flex-grow outline-none border-none text-base">
+                    </div>
+
+                    <div
+                        class="flex items-center border border-gray-300 rounded-lg mb-6 p-3 focus-within:border-coinito-blue">
+                        <i class="material-icons text-gray-500 mr-3">lock_outline</i>
+                        <input type="password" id="registerConfirmPassword" placeholder="Confirm Password" required
+                            class="flex-grow outline-none border-none text-base">
+                    </div>
+
+                    <button type="submit"
+                        class="w-full py-3 bg-coinito-blue text-white rounded-lg font-semibold text-lg hover:bg-blue-700 transition duration-300">
+                        Sign Up
+                    </button>
+                </form>
+
+                <p class="text-center text-gray-600 text-sm mt-6">
+                    Already have an account?
+                    <a href="#" id="showLoginLink" class="text-coinito-blue font-semibold hover:underline">Log in</a>
+                </p>
+            </div>
+
+            <div class="h-10"></div>
+        </div>
+
+        <div class="w-1/2 bg-coinito-blue flex items-center justify-center p-16">
+            <div class="text-white max-w-sm">
+                <div
+                    class="bg-white w-full h-64 rounded-xl shadow-xl mb-12 flex items-center justify-center text-gray-800 font-bold">
+                    [Mockup de Dashboard]
+                </div>
+                <h2 id="bannerTitle" class="text-4xl font-extrabold leading-tight mb-4">The easiest way to manage your
+                    restaurant.</h2>
+                <p id="bannerText" class="text-lg opacity-90">Join the Orderly now!</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1. Librería de Socket.io (Vital para el tiempo real) -->
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="script.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Gestión de Usuarios</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <div class="container">
+        <!-- BARRA DE NAVEGACIÓN COMPARTIDA -->
+        <nav class="nav">
+            <div class="brand">👥 Gestión de Equipo</div>
+            <!-- El contenido se llena automáticamente desde app.js -->
+            <div id="navLinks" style="display:flex; align-items:center;"></div>
+        </nav>
+
+        <div class="card">
+            <h3 style="margin-bottom: 15px;">Registrar Nuevo Empleado</h3>
+
+            <div style="padding: 15px; background: #f0fdf4; border-radius: 8px; border: 1px solid #dcfce7;">
+                <form id="createUserForm"
+                    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end;">
+
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Nombre</label>
+                        <input type="text" id="newName" placeholder="Nombre Completo" class="input-field"
+                            style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;" required>
+                    </div>
+
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Email</label>
+                        <input type="email" id="newEmail" placeholder="correo@orderly.com" class="input-field"
+                            style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;" required>
+                    </div>
+
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Contraseña</label>
+                        <input type="password" id="newPass" placeholder="******" class="input-field"
+                            style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;" required>
+                    </div>
+
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Rol</label>
+                        <select id="newRole"
+                            style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                            <option value="mesero">Mesero</option>
+                            <option value="cocinero">Cocinero</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary"
+                        style="height: 38px; background: #16a34a;">Crear</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card" style="margin-top: 20px;">
+            <h3>Lista de Empleados</h3>
+            <div style="overflow-x: auto; margin-top: 15px;">
+                <table style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr style="background: #f8fafc; text-align: left; border-bottom: 2px solid #e2e8f0;">
+                            <th style="padding: 10px; font-size: 14px; color: #64748b;">NOMBRE</th>
+                            <th style="padding: 10px; font-size: 14px; color: #64748b;">EMAIL</th>
+                            <th style="padding: 10px; font-size: 14px; color: #64748b;">ROL</th>
+                            <th style="padding: 10px; font-size: 14px; color: #64748b;">ACCIÓN</th>
+                        </tr>
+                    </thead>
+                    <tbody id="usersTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1. Librería de Socket.io (Vital para consistencia) -->
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+    <!-- 2. Tu lógica principal (app.js contiene apiFetch) -->
+    <script src="app.js"></script>
+
+    <script>
+        // Seguridad
+        const role = localStorage.getItem('userRole');
+        if (role !== 'admin') {
+            alert("Acceso denegado.");
+            window.location.href = 'index.html';
+        }
+
+        // 1. Cargar Usuarios (Usando apiFetch)
+        async function loadUsers() {
+            // apiFetch maneja el token y la URL base automáticamente
+            const users = await apiFetch('/users');
+
+            if (!users) return; // Si falló la sesión
+
+            if (users.length === 0) {
+                document.getElementById('usersTable').innerHTML = '<tr><td colspan="4" style="padding: 20px; text-align: center; color: #64748b;">No hay usuarios encontrados</td></tr>';
+                return;
+            }
+
+            const html = users.map(u => {
+                // Colores dinámicos para los roles
+                let roleColor = '#e0f2fe'; let textColor = '#0369a1'; // Azul (Mesero)
+                if (u.role === 'admin') { roleColor = '#fee2e2'; textColor = '#b91c1c'; } // Rojo (Admin)
+                if (u.role === 'cocinero') { roleColor = '#ffedd5'; textColor = '#c2410c'; } // Naranja (Cocinero)
+
+                return `
+                <tr style="border-bottom: 1px solid #f1f5f9;">
+                    <td style="padding: 12px; font-weight: 600;">${u.fullName}</td>
+                    <td style="padding: 12px; color: #64748b;">${u.email}</td>
+                    <td style="padding: 12px;">
+                        <span style="background: ${roleColor}; color: ${textColor}; padding: 4px 10px; border-radius: 99px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
+                            ${u.role}
+                        </span>
+                    </td>
+                    <td style="padding: 12px;">
+                        <!-- Protegemos al Admin para que no se pueda borrar a sí mismo fácilmente desde la UI -->
+                        ${u.role !== 'admin' ?
+                        `<button onclick="deleteUser('${u._id}')" class="small-btn" style="background: white; color: #dc2626; border: 1px solid #fca5a5; cursor: pointer; padding: 4px 10px; border-radius: 6px;">Eliminar</button>`
+                        : '<span style="color:#cbd5e1; font-size:12px;">Protegido</span>'}
+                    </td>
+                </tr>
+            `}).join('');
+
+            document.getElementById('usersTable').innerHTML = html;
+        }
+
+        // 2. Crear Usuario
+        document.getElementById('createUserForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fullName = document.getElementById('newName').value;
+            const email = document.getElementById('newEmail').value;
+            const password = document.getElementById('newPass').value;
+            const role = document.getElementById('newRole').value;
+
+            // Reutilizamos la ruta de registro (/auth/register)
+            // Usamos apiFetch para enviar los datos
+            const res = await apiFetch('/auth/register', 'POST', { fullName, email, password, role });
+
+            if (res) {
+                alert('¡Empleado creado exitosamente!');
+                loadUsers();
+                e.target.reset();
+            }
+        });
+
+        // 3. Borrar Usuario
+        window.deleteUser = async (id) => {
+            if (!confirm('¿Estás seguro de despedir a este empleado? Esta acción no se puede deshacer.')) return;
+
+            // Llamada DELETE a la API
+            const res = await apiFetch(`/users/${id}`, 'DELETE');
+
+            if (res) loadUsers();
+        };
+
+        // Iniciar carga
+        loadUsers();
+    </script>
+</body>
+
+</html>
